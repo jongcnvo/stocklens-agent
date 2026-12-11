@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StockLens Agent — Research-only Demo (Sample Data)</title>
+<style>
+:root{--bg:#0b1020;--card:#141b33;--line:#26315c;--txt:#eef1ff;--mut:#9aa7d0;--acc:#5ee1a0;--warn:#ffc857;--bad:#ff7a90;--blue:#6ea8ff}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:radial-gradient(1000px 500px at 20% -10%,#1d2a5e,var(--bg));color:var(--txt)}
+.wrap{max-width:1180px;margin:auto;padding:28px 18px 60px}h1{margin:0;font-size:38px;letter-spacing:-.5px}h2{margin:0 0 12px;font-size:18px}
+.sub{color:var(--mut);margin:8px 0 16px;line-height:1.5}.badge{display:inline-block;padding:4px 10px;border:1px solid var(--warn);color:var(--warn);border-radius:999px;font-size:12px;font-weight:700;margin-right:8px}
+.badge.g{border-color:var(--acc);color:var(--acc)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;margin-top:16px}
+.card{background:rgba(20,27,51,.92);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}
+input{width:76px;background:#0b1020;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:6px}
+button{background:var(--acc);color:#06281a;border:0;border-radius:10px;padding:10px 14px;font-weight:800;cursor:pointer;margin:4px 4px 4px 0}
+button.alt{background:#22305e;color:var(--txt)}.kpi{font-size:30px;font-weight:900}.mut{color:var(--mut);font-size:12px;line-height:1.5}
+.bar{height:10px;background:#0b1020;border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--blue),var(--acc))}
+li{margin:8px 0;line-height:1.45}.src{color:var(--mut);font-size:11px}pre{white-space:pre-wrap;background:#0b1020;border:1px solid var(--line);border-radius:12px;padding:12px;font-size:12px;max-height:300px;overflow:auto}
+.heat{text-align:center;border-radius:6px}.full{grid-column:1/-1}canvas{width:100%;height:90px}
+</style></head><body><div class="wrap">
+<span class="badge">SAMPLE / DEMO DATA — NOT LIVE PRICES</span><span class="badge g">RESEARCH-ONLY · NO TRADING</span><span class="badge" style="border-color:var(--blue);color:var(--blue)">LIVE BASE READ · READ-ONLY</span>
+<h1>🔎 StockLens Agent</h1>
+<p class="sub">An evidence-linked research brief for tokenized-stock portfolios on Base. It measures concentration, volatility and correlation, surfaces upcoming events, and keeps an exportable decision log. <b>It never places trades, connects a wallet, or asks for a signature.</b> The portfolio analysis below is computed in your browser from the labelled sample dataset; the panel directly underneath is a separate <b>live, read-only Base mainnet check</b> of real token contracts.</p>
+<section class="card" style="margin-top:16px"><h2>0 · Live Base read (read-only, no wallet)</h2>
+<div id="baseLive"><p class="mut">Contacting Base mainnet public RPC…</p></div>
+<button class="alt" id="refreshBase">↻ Refresh live Base read</button>
+<p class="mut">What this proves: the token contracts below exist on Base mainnet (chain 8453) and their on-chain symbol / decimals / totalSupply can be read right now. Total supply is <b>not</b> a price, a holding, or a recommendation. Contract addresses for AAPLc / NVDAc / MSFTc / TSLAc were taken from Coinbase's public Tokenized Stocks API; USDC is Circle's native USDC on Base. If the RPC is unreachable, this panel says so and the sample analysis below keeps working — it never pretends sample data is live.</p></section>
+<button id="run">▶ Run analysis</button><button class="alt" id="stress">Stress test: double largest holding</button><button class="alt" id="exportLog">⬇ Export decision log (JSON)</button><button class="alt" id="copyBrief">Copy brief</button>
+<p class="mut" id="stamp"></p>
+<div class="grid">
+<section class="card"><h2>1 · Sample portfolio (editable shares)</h2><div id="holdings"></div><p class="mut">Tickers are illustrative tokenized-stock symbols. Prices are synthetic sample series generated deterministically in this file — not market data.</p></section>
+<section class="card"><h2>2 · Concentration</h2><div class="kpi" id="hhi">—</div><p id="conc" class="mut"></p><div id="weights"></div></section>
+<section class="card"><h2>3 · Volatility & drawdown (sample series)</h2><canvas id="spark" width="640" height="180"></canvas><div id="vol"></div></section>
+<section class="card"><h2>4 · Correlation matrix (sample returns)</h2><div id="corr"></div><p class="mut">High pairwise correlation = diversification may be weaker than the ticker count suggests.</p></section>
+<section class="card"><h2>5 · Event calendar (sample events)</h2><div id="events"></div><p class="src">Source: SAMPLE_EVENT_FEED v1 (illustrative dates, not real earnings dates).</p></section>
+<section class="card"><h2>6 · Evidence-linked conclusions</h2><ul id="conclusions"></ul></section>
+<section class="card full"><h2>7 · Decision log (exportable / replayable)</h2><pre id="log"></pre></section>
+</div>
+<p class="mut">StockLens Agent · Agentic Stock Finance · Research-only. Not financial advice. No order execution, no custody, no trading enablement.</p>
+</div>
+<script>
+/*CORE_START*/
+"use strict";
+function seededSeries(seed,base,n,drift,vol){let s=seed>>>0;const out=[base];for(let i=1;i<n;i++){s=(1664525*s+1013904223)>>>0;const u=s/4294967296-0.5;out.push(+(out[i-1]*(1+drift+u*2*vol)).toFixed(4));}return out;}
+const SAMPLE={
+ source:"SAMPLE_DATASET v1 (synthetic, deterministic, in-file)",
+ asOf:"2026-12-11T00:00:00Z (sample timestamp)",
+ assets:[
+  {symbol:"tAAPL",name:"Tokenized Apple (sample)",shares:42,series:seededSeries(11,232,30,0.0012,0.011)},
+  {symbol:"tNVDA",name:"Tokenized NVIDIA (sample)",shares:28,series:seededSeries(23,131,30,0.0020,0.019)},
+  {symbol:"tMSFT",name:"Tokenized Microsoft (sample)",shares:18,series:seededSeries(37,428,30,0.0008,0.009)},
+  {symbol:"tTSLA",name:"Tokenized Tesla (sample)",shares:12,series:seededSeries(53,248,30,-0.0005,0.024)},
+  {symbol:"tCOIN",name:"Tokenized Coinbase (sample)",shares:9,series:seededSeries(71,264,30,0.0015,0.028)}],
+ events:[
+  {date:"2026-12-18",symbol:"tNVDA",title:"Sample event: product update window",source:"SAMPLE_EVENT_FEED v1"},
+  {date:"2026-12-22",symbol:"tAAPL",title:"Sample event: earnings window (illustrative)",source:"SAMPLE_EVENT_FEED v1"},
+  {date:"2027-01-06",symbol:"tCOIN",title:"Sample event: sector conference (illustrative)",source:"SAMPLE_EVENT_FEED v1"}]};
+function weightsOf(assets){const vals=assets.map(a=>a.shares*a.series[a.series.length-1]);const total=vals.reduce((x,y)=>x+y,0);return{values:vals,total,weights:total?vals.map(v=>v/total):vals.map(()=>0)};}
+function hhi(weights){return weights.reduce((s,w)=>s+w*w,0);}
+function topNShare(weights,n){return [...weights].sort((a,b)=>b-a).slice(0,n).reduce((s,w)=>s+w,0);}
+function returns(series){const r=[];for(let i=1;i<series.length;i++)r.push(series[i]/series[i-1]-1);return r;}
+function mean(a){return a.reduce((s,x)=>s+x,0)/a.length;}
+function stdev(a){if(a.length<2)return 0;const m=mean(a);return Math.sqrt(a.reduce((s,x)=>s+(x-m)**2,0)/(a.length-1));}
+function correlation(a,b){const ma=mean(a),mb=mean(b);let num=0,da=0,db=0;for(let i=0;i<a.length;i++){num+=(a[i]-ma)*(b[i]-mb);da+=(a[i]-ma)**2;db+=(b[i]-mb)**2;}return da&&db?num/Math.sqrt(da*db):0;}
+function maxDrawdown(series){let peak=-Infinity,mdd=0;for(const p of series){peak=Math.max(peak,p);mdd=Math.min(mdd,p/peak-1);}return mdd;}
+function analyze(assets,meta){
+ const{values,total,weights}=weightsOf(assets),H=hhi(weights),top3=topNShare(weights,3);
+ const rets=assets.map(a=>returns(a.series));
+ const vols=rets.map(r=>stdev(r)*Math.sqrt(252));
+ const corr=assets.map((_,i)=>assets.map((__,j)=>i===j?1:correlation(rets[i],rets[j])));
+ let maxPair={pair:"—",value:-2};for(let i=0;i<assets.length;i++)for(let j=i+1;j<assets.length;j++)if(corr[i][j]>maxPair.value)maxPair={pair:assets[i].symbol+" / "+assets[j].symbol,value:corr[i][j]};
+ const largest=weights.indexOf(Math.max(...weights));
+ const conclusions=[
+  {claim:`Largest position is ${assets[largest].symbol} at ${(weights[largest]*100).toFixed(1)}% of sample portfolio value.`,source:meta.source,asOf:meta.asOf},
+  {claim:`HHI is ${H.toFixed(3)} and top-3 share is ${(top3*100).toFixed(1)}% — ${H>0.25?"concentrated":H>0.15?"moderately concentrated":"diversified"} by the 0.15/0.25 rule-of-thumb bands.`,source:meta.source,asOf:meta.asOf},
+  {claim:`Highest sample-return correlation: ${maxPair.pair} at ${maxPair.value.toFixed(2)}. Treat correlated names as one risk bucket when sizing research follow-ups.`,source:meta.source,asOf:meta.asOf},
+  {claim:`Highest annualized sample volatility: ${assets[vols.indexOf(Math.max(...vols))].symbol} at ${(Math.max(...vols)*100).toFixed(1)}%. Research-only flag, not a trade signal.`,source:meta.source,asOf:meta.asOf}];
+ return{values,total,weights,hhi:H,top3,vols,corr,maxPair,conclusions,
+  drawdowns:assets.map(a=>maxDrawdown(a.series))};}
+function makeLogEntry(action,result,meta,nowISO){return{action,at:nowISO,source:meta.source,asOf:meta.asOf,
+ totalSampleValue:+result.total.toFixed(2),hhi:+result.hhi.toFixed(4),top3Share:+result.top3.toFixed(4),
+ maxCorrelation:{pair:result.maxPair.pair,value:+result.maxPair.value.toFixed(4)},
+ conclusions:result.conclusions.map(c=>c.claim),researchOnly:true,tradingExecuted:false};}
+/* --- Live Base read-only integration (no wallet, no signing, no transactions) --- */
+const BASE_CHAIN_ID=8453;
+const BASE_RPC_URL="https://mainnet.base.org"; // Base's public mainnet RPC (keyless, rate-limited)
+const BASE_TOKENS=[
+ {symbol:"AAPLc",name:"Apple Inc. (Coinbase Tokenized Stock)",address:"0xb200000000000000000000C2e324d24d7eEcd1fb",kind:"tokenized-stock"},
+ {symbol:"NVDAc",name:"NVIDIA Corporation (Coinbase Tokenized Stock)",address:"0xb20000000000000000000078ee7ce2fE4908108C",kind:"tokenized-stock"},
+ {symbol:"MSFTc",name:"Microsoft Corporation (Coinbase Tokenized Stock)",address:"0xB200000000000000000000Ab99cFa739E253872B",kind:"tokenized-stock"},
+ {symbol:"TSLAc",name:"Tesla Inc. (Coinbase Tokenized Stock)",address:"0xb2000000000000000000001e800a7f5189430cD0",kind:"tokenized-stock"},
+ {symbol:"USDC",name:"USD Coin (native USDC on Base, Circle)",address:"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",kind:"stablecoin"}];
+const ERC20_SELECTORS={symbol:"0x95d89b41",decimals:"0x313ce567",totalSupply:"0x18160ddd"};
+function buildBaseRpcBatch(tokens){
+ const reqs=[{jsonrpc:"2.0",id:"chainId",method:"eth_chainId",params:[]},
+             {jsonrpc:"2.0",id:"blockNumber",method:"eth_blockNumber",params:[]}];
+ for(const t of tokens)for(const fn of["symbol","decimals","totalSupply"])
+  reqs.push({jsonrpc:"2.0",id:t.symbol+":"+fn,method:"eth_call",params:[{to:t.address,data:ERC20_SELECTORS[fn]},"latest"]});
+ return reqs;}
+function decodeUint256(hex){if(typeof hex!=="string"||!/^0x[0-9a-fA-F]*$/.test(hex))throw new Error("bad uint256 hex");return BigInt(hex==="0x"?"0x0":hex);}
+function decodeAbiString(hex){
+ if(typeof hex!=="string"||!/^0x[0-9a-fA-F]+$/.test(hex))throw new Error("bad string hex");
+ const bytes=[];for(let i=2;i<hex.length;i+=2)bytes.push(parseInt(hex.slice(i,i+2),16));
+ // ABI dynamic string: 32-byte offset, 32-byte length, then UTF-8 bytes.
+ if(bytes.length<64)throw new Error("short ABI string");
+ const len=Number(BigInt("0x"+bytes.slice(32,64).map(b=>b.toString(16).padStart(2,"0")).join("")));
+ return new TextDecoder().decode(new Uint8Array(bytes.slice(64,64+len)));}
+function formatUnits(value,decimals){
+ const neg=value<0n;const digits=(neg?-value:value).toString().padStart(decimals+1,"0");
+ const whole=decimals?digits.slice(0,-decimals):digits;
+ const frac=decimals?digits.slice(-decimals).replace(/0+$/,""):"";
+ return (neg?"-":"")+whole+(frac?"."+frac:"");}
+function parseBaseLiveResults(responses,tokens,fetchedAtISO){
+ try{
+  if(!Array.isArray(responses))throw new Error("RPC response is not a batch array");
+  const byId={};for(const r of responses){if(r&&r.error)throw new Error("RPC error "+(r.id||"")+": "+(r.error.message||r.error.code||"unknown"));if(r)byId[r.id]=r.result;}
+  const chainId=Number(decodeUint256(byId.chainId));
+  if(chainId!==BASE_CHAIN_ID)throw new Error("wrong chain: got "+chainId+", expected Base mainnet "+BASE_CHAIN_ID);
+  const blockNumber=Number(decodeUint256(byId.blockNumber));
+  const out=tokens.map(t=>{
+   const symbol=decodeAbiString(byId[t.symbol+":symbol"]);
+   const decimals=Number(decodeUint256(byId[t.symbol+":decimals"]));
+   const supplyRaw=decodeUint256(byId[t.symbol+":totalSupply"]);
+   return{symbol,name:t.name,kind:t.kind,address:t.address,decimals,
+    totalSupplyRaw:supplyRaw.toString(),totalSupply:formatUnits(supplyRaw,decimals),
+    symbolMatchesExpected:symbol===t.symbol};});
+  return{ok:true,mode:"live",endpoint:BASE_RPC_URL,chainId,blockNumber,fetchedAt:fetchedAtISO,tokens:out,
+   readOnly:true,walletConnected:false,transactionSent:false};
+ }catch(e){
+  return{ok:false,mode:"sample-fallback",endpoint:BASE_RPC_URL,fetchedAt:fetchedAtISO,
+   error:String(e&&e.message||e),readOnly:true,walletConnected:false,transactionSent:false};}}
+function summarizeBaseLive(result){
+ if(result&&result.ok)return{mode:"live",label:"LIVE BASE READ ✓ chain "+result.chainId+" · block "+result.blockNumber+" · fetched "+result.fetchedAt};
+ return{mode:"sample-fallback",label:"Live Base read unavailable ("+((result&&result.error)||"unknown error")+"). Showing labelled sample analysis only — nothing here is being presented as live."};}
+/*CORE_END*/
+const $=id=>document.getElementById(id);let assets=JSON.parse(JSON.stringify(SAMPLE.assets)),log=[],lastBrief="";
+function pct(x){return (x*100).toFixed(1)+"%";}
+function render(action){
+ const r=analyze(assets,SAMPLE);const now=new Date().toISOString();
+ $("stamp").textContent=`Data: ${SAMPLE.source} · as-of ${SAMPLE.asOf} · analysis run ${now}`;
+ $("holdings").innerHTML=`<table><tr><th>Symbol</th><th>Shares</th><th>Sample price</th><th>Value</th><th>Weight</th></tr>`+
+  assets.map((a,i)=>`<tr><td><b>${a.symbol}</b><br><span class="src">${a.name}</span></td><td><input type="number" min="0" step="1" value="${a.shares}" data-i="${i}"></td><td>$${a.series.at(-1).toFixed(2)}</td><td>$${r.values[i].toFixed(0)}</td><td>${pct(r.weights[i])}</td></tr>`).join("")+
+  `</table><p><b>Total sample value: $${r.total.toFixed(2)}</b></p>`;
+ document.querySelectorAll("input[data-i]").forEach(el=>el.onchange=()=>{assets[+el.dataset.i].shares=Math.max(0,+el.value||0);render("edit_shares");});
+ $("hhi").textContent="HHI "+r.hhi.toFixed(3);
+ $("conc").textContent=`Top-3 share ${pct(r.top3)} · effective positions ≈ ${(1/r.hhi).toFixed(1)} · bands: <0.15 diversified, 0.15–0.25 moderate, >0.25 concentrated.`;
+ $("weights").innerHTML=assets.map((a,i)=>`<p class="mut">${a.symbol} ${pct(r.weights[i])}</p><div class="bar"><i style="width:${r.weights[i]*100}%"></i></div>`).join("");
+ $("vol").innerHTML=`<table><tr><th>Symbol</th><th>Ann. vol (sample)</th><th>Max drawdown</th></tr>`+assets.map((a,i)=>`<tr><td>${a.symbol}</td><td>${pct(r.vols[i])}</td><td>${pct(r.drawdowns[i])}</td></tr>`).join("")+"</table>";
+ $("corr").innerHTML=`<table><tr><th></th>${assets.map(a=>`<th>${a.symbol}</th>`).join("")}</tr>`+assets.map((a,i)=>`<tr><td><b>${a.symbol}</b></td>`+r.corr[i].map(v=>`<td class="heat" style="background:rgba(110,168,255,${Math.abs(v)*0.55})">${v.toFixed(2)}</td>`).join("")+"</tr>").join("")+"</table>";
+ $("events").innerHTML="<ul>"+SAMPLE.events.map(e=>`<li><b>${e.date}</b> · ${e.symbol} — ${e.title}<br><span class="src">source: ${e.source} · sample only</span></li>`).join("")+"</ul>";
+ $("conclusions").innerHTML=r.conclusions.map(c=>`<li>${c.claim}<br><span class="src">source: ${c.source} · as-of: ${c.asOf}</span></li>`).join("");
+ const entry=makeLogEntry(action,r,SAMPLE,now);log.push(entry);
+ $("log").textContent=JSON.stringify(log,null,2);
+ lastBrief="StockLens research brief (SAMPLE DATA, research-only, no trading)\n"+r.conclusions.map(c=>"- "+c.claim+` [${c.source}; ${c.asOf}]`).join("\n");
+ drawSpark(r);}
+function drawSpark(r){const c=$("spark"),x=c.getContext("2d");x.clearRect(0,0,c.width,c.height);
+ const port=assets[0].series.map((_,t)=>assets.reduce((s,a,i)=>s+a.shares*a.series[t],0));
+ const mn=Math.min(...port),mx=Math.max(...port);x.strokeStyle="#5ee1a0";x.lineWidth=3;x.beginPath();
+ port.forEach((p,i)=>{const px=i/(port.length-1)*620+10,py=160-(p-mn)/(mx-mn||1)*140;i?x.lineTo(px,py):x.moveTo(px,py);});x.stroke();
+ x.fillStyle="#9aa7d0";x.font="13px system-ui";x.fillText("Sample portfolio value path (30 sample points)",10,16);}
+$("run").onclick=()=>render("run_analysis");
+$("stress").onclick=()=>{const r=analyze(assets,SAMPLE);assets[r.weights.indexOf(Math.max(...r.weights))].shares*=2;render("stress_double_largest");};
+let baseLive=null;
+$("exportLog").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify({tool:"StockLens Agent",researchOnly:true,baseLive,log},null,2)],{type:"application/json"}));a.download="stocklens-decision-log.json";a.click();};
+$("copyBrief").onclick=async()=>{const brief=lastBrief+(baseLive?"\n"+summarizeBaseLive(baseLive).label:"");try{await navigator.clipboard.writeText(brief);$("copyBrief").textContent="Copied ✓";}catch(e){alert(brief);}};
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+async function refreshBaseLive(){
+ $("baseLive").innerHTML='<p class="mut">Contacting Base mainnet public RPC…</p>';
+ try{
+  const ctrl=new AbortController();const timer=setTimeout(()=>ctrl.abort(),12000);
+  let resp;try{resp=await fetch(BASE_RPC_URL,{method:"POST",headers:{"Content-Type":"application/json"},
+   body:JSON.stringify(buildBaseRpcBatch(BASE_TOKENS)),signal:ctrl.signal});}finally{clearTimeout(timer);}
+  if(!resp.ok)throw new Error("RPC HTTP "+resp.status);
+  baseLive=parseBaseLiveResults(await resp.json(),BASE_TOKENS,new Date().toISOString());
+ }catch(e){baseLive=parseBaseLiveResults(null,BASE_TOKENS,new Date().toISOString());baseLive.error=String(e&&e.message||e);}
+ const s=summarizeBaseLive(baseLive);
+ if(!baseLive.ok){$("baseLive").innerHTML=`<p><b style="color:var(--warn)">⚠ ${esc(s.label)}</b></p><p class="mut">Endpoint tried: ${esc(BASE_RPC_URL)} · attempted ${esc(baseLive.fetchedAt)} · read-only · no wallet connected · no transaction sent.</p>`;return;}
+ $("baseLive").innerHTML=`<p><b style="color:var(--acc)">${esc(s.label)}</b></p>
+ <p class="mut">Source endpoint: ${esc(baseLive.endpoint)} (Base public RPC, keyless) · methods: eth_chainId, eth_blockNumber, eth_call symbol/decimals/totalSupply · read-only · no wallet · no signing · no transaction.</p>
+ <table><tr><th>On-chain symbol</th><th>Contract</th><th>Decimals</th><th>Live totalSupply</th></tr>`+
+ baseLive.tokens.map(t=>`<tr><td><b>${esc(t.symbol)}</b><br><span class="src">${esc(t.name)}</span></td><td class="src">${esc(t.address)}</td><td>${t.decimals}</td><td>${esc(t.totalSupply)}</td></tr>`).join("")+
+ `</table><p class="mut">Cross-check: on-chain symbol matches the expected symbol for ${baseLive.tokens.filter(t=>t.symbolMatchesExpected).length}/${baseLive.tokens.length} contracts. The sample portfolio analysis below is separate and remains labelled sample data.</p>`;}
+$("refreshBase").onclick=refreshBaseLive;
+render("initial_run");
+refreshBaseLive();
+</script></body></html>
