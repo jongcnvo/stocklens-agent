@@ -28,7 +28,7 @@ evidence-linked conclusions, stress test, JSON decision-log export) run on
 ## Verify
 
 ```bash
-node validate.mjs        # 42/42 checks: analytics math + live-integration logic
+node validate.mjs        # 53/53 checks: analytics math + live-integration logic
 node check-base-live.mjs # real read-only call to Base public RPC, prints result
 ```
 
